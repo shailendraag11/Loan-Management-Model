@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Edit Transaction{% endblock %}
+{% block page_title %}Edit Transaction{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>Edit Transaction</h1>
+    <p>Loan: <a href="/loans/{{ loan.id }}">{{ loan.loan_ref }}</a></p>
+  </div>
+  <div class="page-header-right">
+    <a href="/loans/{{ loan.id }}" class="btn btn-outline">← Back</a>
+  </div>
+</div>
+
+<div class="card" style="max-width:500px;">
+  <div class="card-body">
+    <div class="alert alert-info mb-3">
+      Editing this transaction will trigger a full recalculation of all loan balances.
+    </div>
+    <form method="post" action="/transactions/loan/{{ loan.id }}/edit/{{ txn.id }}">
+      <div class="form-group">
+        <label class="form-label">Date *</label>
+        <input type="date" name="transaction_date" class="form-control" required
+          value="{{ txn.transaction_date.isoformat() }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Transaction Type *</label>
+        <select name="transaction_type" class="form-control" required>
+          {% for t in transaction_types %}
+          <option value="{{ t }}" {% if txn.transaction_type.value == t %}selected{% endif %}>
+            {{ t.replace('_',' ').title() }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Amount (₹) *</label>
+        <input type="number" name="amount" class="form-control" required step="0.01" min="0.01"
+          value="{{ txn.amount }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <input type="text" name="notes" class="form-control" value="{{ txn.notes or '' }}">
+      </div>
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <a href="/loans/{{ loan.id }}" class="btn btn-outline">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

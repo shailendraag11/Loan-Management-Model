@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+alembic
+jinja2
+python-multipart
+itsdangerous
+passlib[bcrypt]
+openpyxl
+reportlab
+python-dateutil
+aiofiles
+pillow

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block topbar_actions %}
+<a href="/loans/new" class="btn btn-gold btn-sm">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  New Loan
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>Overview</h1>
+    <p>Portfolio summary as of today</p>
+  </div>
+</div>
+
+<!-- Stats Grid -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon navy">📋</div>
+    <div>
+      <div class="stat-value">{{ active_loan_count }}</div>
+      <div class="stat-label">Active Loans</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon green">💰</div>
+    <div>
+      <div class="stat-value">₹{{ "{:,.0f}".format(total_principal_outstanding) }}</div>
+      <div class="stat-label">Outstanding Principal</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon gold">📈</div>
+    <div>
+      <div class="stat-value">₹{{ "{:,.0f}".format(total_interest_outstanding) }}</div>
+      <div class="stat-label">Outstanding Interest</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon accent">🏦</div>
+    <div>
+      <div class="stat-value">₹{{ "{:,.0f}".format(total_portfolio) }}</div>
+      <div class="stat-label">Total Portfolio</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon red">✅</div>
+    <div>
+      <div class="stat-value">{{ closure_suggestions|length }}</div>
+      <div class="stat-label">Closure Suggestions</div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon navy">🗂️</div>
+    <div>
+      <div class="stat-value">{{ closed_count }}</div>
+      <div class="stat-label">Closed Loans</div>
+    </div>
+  </div>
+</div>
+
+<!-- Closure Suggestions Alert -->
+{% if closure_suggestions %}
+<div class="alert alert-warning mb-3">
+  <strong>⚠️ {{ closure_suggestions|length }} loan(s) ready for closure</strong> — balances have reached zero.
+  <a href="/loans/?status=suggested_closure" style="margin-left:10px;font-weight:600;">Review &rarr;</a>
+</div>
+{% endif %}
+
+<!-- Alerts -->
+{% if alerts %}
+<div class="card mb-3">
+  <div class="card-header">
+    <span class="card-title">⚠️ Attention Required</span>
+  </div>
+  <div class="card-body" style="padding:0;">
+    <table>
+      <thead>
+        <tr>
+          <th>Loan Ref</th><th>Borrower</th><th>Months</th><th>Outstanding Interest</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in alerts %}
+        <tr>
+          <td><a href="/loans/{{ item.loan.id }}" class="font-mono">{{ item.loan.loan_ref }}</a></td>
+          <td>{{ item.loan.borrower.name }}</td>
+          <td>{{ item.summary.months_elapsed }}</td>
+          <td class="num amount-warning">₹{{ "{:,.2f}".format(item.summary.outstanding_interest) }}</td>
+          <td><a href="/loans/{{ item.loan.id }}" class="btn btn-outline btn-xs">View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+  <!-- Active Loans -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">📋 Active Loans</span>
+      <a href="/loans/" class="btn btn-outline btn-sm">View All</a>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Loan Ref</th><th>Borrower</th><th>Principal</th><th>Balance</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in loan_summaries %}
+          <tr>
+            <td><a href="/loans/{{ item.loan.id }}" class="font-mono">{{ item.loan.loan_ref }}</a></td>
+            <td>{{ item.loan.borrower.name }}</td>
+            <td class="num">₹{{ "{:,.0f}".format(item.loan.principal) }}</td>
+            <td class="num {% if item.summary.total_balance <= 0 %}amount-positive{% else %}amount-warning{% endif %}">
+              ₹{{ "{:,.0f}".format(item.summary.total_balance) }}
+            </td>
+            <td>
+              {% if item.loan.status.value == 'active' %}
+              <span class="badge badge-active">Active</span>
+              {% elif item.loan.status.value == 'suggested_closure' %}
+              <span class="badge badge-suggested">Close?</span>
+              {% else %}
+              <span class="badge badge-closed">{{ item.loan.status.value }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="text-center text-muted" style="padding:20px;">No active loans</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recent Activity -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">🕐 Recent Transactions</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Type</th><th>Amount</th></tr>
+        </thead>
+        <tbody>
+          {% for txn in recent_txns %}
+          <tr>
+            <td class="text-small">{{ txn.transaction_date.isoformat() }}</td>
+            <td>
+              {% if txn.transaction_type.value == 'principal_repayment' %}
+              <span class="badge badge-principal">Principal</span>
+              {% else %}
+              <span class="badge badge-interest">Interest</span>
+              {% endif %}
+            </td>
+            <td class="num">₹{{ "{:,.2f}".format(txn.amount) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="text-center text-muted" style="padding:20px;">No recent transactions</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

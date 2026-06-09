@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ borrower.name }}{% endblock %}
+{% block page_title %}Borrower: {{ borrower.name }}{% endblock %}
+
+{% block topbar_actions %}
+<a href="/loans/new?borrower_id={{ borrower.id }}" class="btn btn-gold btn-sm">+ New Loan</a>
+<a href="/borrowers/{{ borrower.id }}/edit" class="btn btn-outline btn-sm">Edit</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>{{ borrower.name }}</h1>
+    <p>Borrower profile</p>
+  </div>
+  <div class="page-header-right">
+    <a href="/borrowers/" class="btn btn-outline">← All Borrowers</a>
+    <form method="post" action="/borrowers/{{ borrower.id }}/delete" style="display:inline;"
+          onsubmit="return confirm('Delete this borrower? This cannot be undone.')">
+      <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><span class="card-title">Contact Information</span></div>
+  <div class="card-body">
+    <div class="detail-grid">
+      <div class="detail-item">
+        <div class="detail-key">Full Name</div>
+        <div class="detail-value">{{ borrower.name }}</div>
+      </div>
+      <div class="detail-item">
+        <div class="detail-key">City</div>
+        <div class="detail-value">{{ borrower.city or '—' }}</div>
+      </div>
+      <div class="detail-item">
+        <div class="detail-key">Phone</div>
+        <div class="detail-value">{{ borrower.phone or '—' }}</div>
+      </div>
+      <div class="detail-item">
+        <div class="detail-key">Address</div>
+        <div class="detail-value">{{ borrower.address or '—' }}</div>
+      </div>
+      {% if borrower.notes %}
+      <div class="detail-item" style="grid-column:1/-1;">
+        <div class="detail-key">Notes</div>
+        <div class="detail-value">{{ borrower.notes }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Loans ({{ loans|length }})</span>
+    <a href="/loans/new?borrower_id={{ borrower.id }}" class="btn btn-gold btn-sm">+ New Loan</a>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Loan Ref</th><th>Date</th><th>Principal</th><th>Rate</th><th>Method</th><th>Purpose</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for loan in loans %}
+        <tr>
+          <td><a href="/loans/{{ loan.id }}" class="font-mono">{{ loan.loan_ref }}</a></td>
+          <td>{{ loan.loan_date.isoformat() }}</td>
+          <td class="num">₹{{ "{:,.2f}".format(loan.principal) }}</td>
+          <td>{{ loan.interest_rate }}%</td>
+          <td>
+            {% if loan.interest_method.value == 'simple' %}
+            <span class="badge badge-simple">Simple</span>
+            {% else %}
+            <span class="badge badge-compound">Compound</span>
+            {% endif %}
+          </td>
+          <td>{{ loan.loan_purpose or '—' }}</td>
+          <td>
+            {% if loan.status.value == 'active' %}<span class="badge badge-active">Active</span>
+            {% elif loan.status.value == 'suggested_closure' %}<span class="badge badge-suggested">Suggest Close</span>
+            {% else %}<span class="badge badge-closed">Closed</span>{% endif %}
+          </td>
+          <td><a href="/loans/{{ loan.id }}" class="btn btn-outline btn-xs">View</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted" style="padding:20px;">No loans yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

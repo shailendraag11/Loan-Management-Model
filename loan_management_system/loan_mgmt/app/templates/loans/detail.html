@@ -1,0 +1,501 @@
+{% extends "base.html" %}
+{% block title %}{{ loan.loan_ref }}{% endblock %}
+{% block page_title %}{{ loan.loan_ref }}{% endblock %}
+
+{% block topbar_actions %}
+<a href="/exports/excel/transactions/{{ loan.id }}" class="btn btn-outline btn-sm">📊 Excel</a>
+<a href="/exports/pdf/loan/{{ loan.id }}" class="btn btn-outline btn-sm">📄 PDF</a>
+<a href="/loans/{{ loan.id }}/edit" class="btn btn-outline btn-sm">Edit</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>{{ loan.loan_ref }}</h1>
+    <p>
+      <a href="/borrowers/{{ loan.borrower_id }}" style="color:var(--accent);">{{ loan.borrower.name }}</a>
+      &nbsp;·&nbsp; {{ loan.loan_date.isoformat() }}
+      &nbsp;·&nbsp;
+      {% if loan.status.value == 'active' %}<span class="badge badge-active">Active</span>
+      {% elif loan.status.value == 'suggested_closure' %}<span class="badge badge-suggested">Suggest Closure</span>
+      {% else %}<span class="badge badge-closed">Closed</span>{% endif %}
+    </p>
+  </div>
+  <div class="page-header-right">
+    <a href="/loans/" class="btn btn-outline">← All Loans</a>
+    {% if loan.status.value != 'closed' %}
+    <form method="post" action="/loans/{{ loan.id }}/close" style="display:inline;"
+          onsubmit="return confirm('Confirm closure of loan {{ loan.loan_ref }}?')">
+      <button class="btn btn-success btn-sm">✓ Close Loan</button>
+    </form>
+    {% else %}
+    <form method="post" action="/loans/{{ loan.id }}/reopen" style="display:inline;">
+      <button class="btn btn-outline btn-sm">↺ Reopen</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/loans/{{ loan.id }}/delete" style="display:inline;"
+          onsubmit="return confirm('Delete this loan permanently?')">
+      <button class="btn btn-danger btn-sm">Delete</button>
+    </form>
+  </div>
+</div>
+
+<!-- Closure Suggestion Banner -->
+{% if loan.status.value == 'suggested_closure' %}
+<div class="alert alert-warning">
+  <strong>✅ Balances are zero.</strong> This loan is ready to be closed.
+  <form method="post" action="/loans/{{ loan.id }}/close" style="display:inline;margin-left:12px;">
+    <button class="btn btn-success btn-sm">Close Now</button>
+  </form>
+  <form method="post" action="/loans/{{ loan.id }}/reopen" style="display:inline;margin-left:8px;">
+    <button class="btn btn-outline btn-sm">Keep Active</button>
+  </form>
+</div>
+{% endif %}
+
+<!-- Balance Summary -->
+<div class="summary-grid mb-3">
+  <div class="summary-box">
+    <div class="s-label">Principal Disbursed</div>
+    <div class="s-value">₹{{ "{:,.2f}".format(summary.principal) }}</div>
+  </div>
+  <div class="summary-box">
+    <div class="s-label">Principal Repaid</div>
+    <div class="s-value amount-positive">₹{{ "{:,.2f}".format(summary.principal_repaid) }}</div>
+  </div>
+  <div class="summary-box">
+    <div class="s-label">Outstanding Principal</div>
+    <div class="s-value {% if summary.outstanding_principal <= 0 %}amount-positive{% else %}amount-warning{% endif %}">
+      ₹{{ "{:,.2f}".format(summary.outstanding_principal) }}
+    </div>
+  </div>
+  <div class="summary-box">
+    <div class="s-label">Interest Repaid</div>
+    <div class="s-value amount-positive">₹{{ "{:,.2f}".format(summary.interest_repaid) }}</div>
+  </div>
+  <div class="summary-box">
+    <div class="s-label">Outstanding Interest</div>
+    <div class="s-value {% if summary.outstanding_interest <= 0 %}amount-positive{% else %}amount-warning{% endif %}">
+      ₹{{ "{:,.2f}".format(summary.outstanding_interest) }}
+    </div>
+  </div>
+  <div class="summary-box highlight">
+    <div class="s-label">Total Balance Due</div>
+    <div class="s-value">₹{{ "{:,.2f}".format(summary.total_balance) }}</div>
+  </div>
+  <div class="summary-box">
+    <div class="s-label">Months Elapsed</div>
+    <div class="s-value">{{ summary.months_elapsed }}</div>
+  </div>
+  <div class="summary-box">
+    <div class="s-label">Rate / Method</div>
+    <div class="s-value">{{ loan.interest_rate }}% / {{ loan.interest_method.value.replace('_',' ').title() }}</div>
+  </div>
+</div>
+
+<!-- Tab Navigation -->
+<div class="tab-container">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('tab-transactions', this)">Transactions</button>
+    <button class="tab-btn" onclick="switchTab('tab-details', this)">Loan Details</button>
+    <button class="tab-btn" onclick="switchTab('tab-rate', this)">Rate History</button>
+    <button class="tab-btn" onclick="switchTab('tab-collateral', this)">Collateral ({{ collaterals|length }})</button>
+    <button class="tab-btn" onclick="switchTab('tab-documents', this)">Documents ({{ documents|length }})</button>
+  </div>
+
+  <!-- Transactions Tab -->
+  <div class="tab-content active" id="tab-transactions">
+    {% if loan.status.value != 'closed' %}
+    <div style="margin-bottom:16px;">
+      <button class="btn btn-primary btn-sm" onclick="openModal('addTxnModal')">+ Add Transaction</button>
+    </div>
+    {% endif %}
+    <div class="card">
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Date</th><th>Type</th><th>Amount</th><th>Notes</th><th>Status</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% set active_txns = transactions %}
+            {% for txn in active_txns %}
+            <tr {% if txn.is_deleted %}style="opacity:0.5;"{% endif %}>
+              <td>{{ loop.index }}</td>
+              <td>{{ txn.transaction_date.isoformat() }}</td>
+              <td>
+                {% if txn.transaction_type.value == 'principal_repayment' %}
+                <span class="badge badge-principal">Principal</span>
+                {% else %}
+                <span class="badge badge-interest">Interest</span>
+                {% endif %}
+              </td>
+              <td class="num">₹{{ "{:,.2f}".format(txn.amount) }}</td>
+              <td class="text-muted text-small">{{ txn.notes or '' }}</td>
+              <td>
+                {% if txn.is_deleted %}
+                <span class="badge badge-deleted">Deleted</span>
+                {% else %}
+                <span class="badge badge-active">Active</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="d-flex gap-2">
+                  {% if not txn.is_deleted %}
+                  <a href="/transactions/loan/{{ loan.id }}/edit/{{ txn.id }}" class="btn btn-outline btn-xs">Edit</a>
+                  <form method="post" action="/transactions/loan/{{ loan.id }}/delete/{{ txn.id }}" style="display:inline;"
+                        onsubmit="return confirm('Soft-delete this transaction?')">
+                    <button class="btn btn-danger btn-xs">Del</button>
+                  </form>
+                  {% else %}
+                  <form method="post" action="/transactions/loan/{{ loan.id }}/restore/{{ txn.id }}" style="display:inline;">
+                    <button class="btn btn-success btn-xs">Restore</button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted" style="padding:20px;">No transactions yet</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loan Details Tab -->
+  <div class="tab-content" id="tab-details">
+    <div class="card">
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-item">
+            <div class="detail-key">Loan Reference</div>
+            <div class="detail-value font-mono">{{ loan.loan_ref }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Borrower</div>
+            <div class="detail-value"><a href="/borrowers/{{ loan.borrower_id }}">{{ loan.borrower.name }}</a></div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Loan Date</div>
+            <div class="detail-value">{{ loan.loan_date.isoformat() }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Principal</div>
+            <div class="detail-value">₹{{ "{:,.2f}".format(loan.principal) }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Monthly Rate</div>
+            <div class="detail-value">{{ loan.interest_rate }}%</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Interest Method</div>
+            <div class="detail-value">{{ loan.interest_method.value.replace('_',' ').title() }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Loan Purpose</div>
+            <div class="detail-value">{{ loan.loan_purpose or '—' }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-key">Status</div>
+            <div class="detail-value">{{ loan.status.value.replace('_',' ').title() }}</div>
+          </div>
+          {% if loan.notes %}
+          <div class="detail-item" style="grid-column:1/-1;">
+            <div class="detail-key">Notes</div>
+            <div class="detail-value">{{ loan.notes }}</div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rate History Tab -->
+  <div class="tab-content" id="tab-rate">
+    <div class="card mb-2">
+      <div class="card-header">
+        <span class="card-title">Rate History</span>
+        {% if loan.status.value != 'closed' %}
+        <button class="btn btn-primary btn-sm" onclick="openModal('changeRateModal')">Change Rate</button>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        {% for rh in loan.rate_history | sort(attribute='effective_from') %}
+        <div class="rate-history-item">
+          <div class="rate-badge">{{ rh.interest_rate }}%/mo</div>
+          <div>
+            <div class="text-small" style="font-weight:600;">{{ rh.interest_method.value.replace('_',' ').title() }}</div>
+            <div class="rate-period">
+              From {{ rh.effective_from.isoformat() }}
+              {% if rh.effective_to %} to {{ rh.effective_to.isoformat() }}{% else %} (current){% endif %}
+            </div>
+          </div>
+        </div>
+        {% else %}
+        <p class="text-muted">No rate history recorded.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Collateral Tab -->
+  <div class="tab-content" id="tab-collateral">
+    {% if loan.status.value != 'closed' %}
+    <div style="margin-bottom:16px;">
+      <button class="btn btn-primary btn-sm" onclick="openModal('addCollateralModal')">+ Add Collateral</button>
+    </div>
+    {% endif %}
+    {% for col in collaterals %}
+    <div class="card mb-2">
+      <div class="card-header">
+        <span class="card-title">{{ col.description }}</span>
+        <div class="d-flex gap-2">
+          {% if col.estimated_value %}
+          <span style="font-weight:600;color:var(--green);">₹{{ "{:,.2f}".format(col.estimated_value) }}</span>
+          {% endif %}
+          <form method="post" action="/collateral/{{ col.id }}/delete" style="display:inline;"
+                onsubmit="return confirm('Delete collateral?')">
+            <button class="btn btn-danger btn-xs">Delete</button>
+          </form>
+        </div>
+      </div>
+      <div class="card-body">
+        {% if col.notes %}<p class="text-muted text-small mb-2">{{ col.notes }}</p>{% endif %}
+        <div class="photo-grid">
+          {% for photo in col.photos %}
+          {% if not photo.is_deleted %}
+          <div class="photo-item">
+            <img src="/static/uploads/collateral/{{ photo.filename }}" alt="photo">
+            <form method="post" action="/collateral/photo/{{ photo.id }}/delete" style="display:inline;">
+              <button class="photo-delete" title="Delete photo">×</button>
+            </form>
+          </div>
+          {% endif %}
+          {% endfor %}
+        </div>
+        <!-- Upload more photos -->
+        <form method="post" action="/collateral/{{ col.id }}/add-photo" enctype="multipart/form-data"
+              style="margin-top:10px;">
+          <input type="file" name="photo" accept="image/*" class="form-control" style="width:auto;display:inline-block;"
+                 onchange="this.form.submit()">
+        </form>
+      </div>
+    </div>
+    {% else %}
+    <div class="card">
+      <div class="card-body text-muted text-center" style="padding:30px;">
+        No collateral items. Click "+ Add Collateral" to add.
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Documents Tab -->
+  <div class="tab-content" id="tab-documents">
+    {% if loan.status.value != 'closed' %}
+    <div style="margin-bottom:16px;">
+      <button class="btn btn-primary btn-sm" onclick="openModal('uploadDocModal')">+ Upload Document</button>
+    </div>
+    {% endif %}
+    {% if documents %}
+    <div class="card">
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr><th>Document Name</th><th>Type</th><th>File</th><th>Size</th><th>Date</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for doc in documents %}
+            <tr>
+              <td style="font-weight:600;">{{ doc.document_name }}</td>
+              <td><span class="badge badge-simple">{{ doc.document_type or 'General' }}</span></td>
+              <td class="text-small text-muted">{{ doc.original_filename or doc.filename }}</td>
+              <td class="text-small">{{ "%.1f"|format((doc.file_size or 0) / 1024) }} KB</td>
+              <td class="text-small">{{ doc.created_at.strftime('%d %b %Y') }}</td>
+              <td>
+                <div class="d-flex gap-2">
+                  <a href="/documents/{{ doc.id }}/download" class="btn btn-outline btn-xs">Download</a>
+                  <form method="post" action="/documents/{{ doc.id }}/delete" style="display:inline;"
+                        onsubmit="return confirm('Delete this document?')">
+                    <button class="btn btn-danger btn-xs">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="card">
+      <div class="card-body text-muted text-center" style="padding:30px;">No documents uploaded.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ====== MODALS ====== -->
+
+<!-- Add Transaction Modal -->
+<div class="modal-overlay" id="addTxnModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Add Transaction</div>
+      <button class="modal-close" onclick="closeModal('addTxnModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="/transactions/loan/{{ loan.id }}/add">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Date *</label>
+            <input type="date" name="transaction_date" class="form-control" value="{{ today }}" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Type *</label>
+            <select name="transaction_type" class="form-control" required>
+              <option value="principal_repayment">Principal Repayment</option>
+              <option value="interest_repayment">Interest Repayment</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount (₹) *</label>
+          <input type="number" name="amount" class="form-control" required step="0.01" min="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notes</label>
+          <input type="text" name="notes" class="form-control" placeholder="Optional notes">
+        </div>
+        <div class="modal-footer" style="border:none;padding:0;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('addTxnModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Transaction</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Change Rate Modal -->
+<div class="modal-overlay" id="changeRateModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Change Interest Rate</div>
+      <button class="modal-close" onclick="closeModal('changeRateModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-info">
+        Rate changes only apply <strong>going forward</strong> from the effective date. Existing calculations remain unchanged.
+      </div>
+      <form method="post" action="/loans/{{ loan.id }}/update-rate">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">New Rate (% per month) *</label>
+            <input type="number" name="new_rate" class="form-control" required step="0.01" min="0.01"
+              placeholder="{{ loan.interest_rate }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Interest Method *</label>
+            <select name="new_method" class="form-control">
+              <option value="simple" {% if loan.interest_method.value=='simple' %}selected{% endif %}>Simple</option>
+              <option value="annual_compound" {% if loan.interest_method.value=='annual_compound' %}selected{% endif %}>Annual Compound</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Effective From *</label>
+          <input type="date" name="effective_from" class="form-control" value="{{ today }}" required>
+        </div>
+        <div class="modal-footer" style="border:none;padding:0;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('changeRateModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Apply Rate Change</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add Collateral Modal -->
+<div class="modal-overlay" id="addCollateralModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Add Collateral</div>
+      <button class="modal-close" onclick="closeModal('addCollateralModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="/collateral/loan/{{ loan.id }}/add" enctype="multipart/form-data">
+        <div class="form-group">
+          <label class="form-label">Description *</label>
+          <input type="text" name="description" class="form-control" required
+            placeholder="e.g. Gold jewellery 20g, Property at XYZ">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Estimated Value (₹)</label>
+          <input type="number" name="estimated_value" class="form-control" step="0.01" min="0" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Photos</label>
+          <input type="file" name="photos" class="form-control" accept="image/*" multiple>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notes</label>
+          <textarea name="notes" class="form-control" placeholder="Condition, location, etc."></textarea>
+        </div>
+        <div class="modal-footer" style="border:none;padding:0;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('addCollateralModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Collateral</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Upload Document Modal -->
+<div class="modal-overlay" id="uploadDocModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Upload Document</div>
+      <button class="modal-close" onclick="closeModal('uploadDocModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="/documents/loan/{{ loan.id }}/upload" enctype="multipart/form-data">
+        <div class="form-group">
+          <label class="form-label">Document Name *</label>
+          <input type="text" name="document_name" class="form-control" required
+            placeholder="e.g. Loan Agreement, ID Proof">
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Document Type</label>
+            <select name="document_type" class="form-control">
+              <option value="">General</option>
+              <option value="Agreement">Agreement</option>
+              <option value="ID Proof">ID Proof</option>
+              <option value="Address Proof">Address Proof</option>
+              <option value="Collateral Document">Collateral Document</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">File *</label>
+          <input type="file" name="file" class="form-control" required
+            accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+          <div class="text-small text-muted mt-1">PDF, images, Word, Excel — max 10MB</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notes</label>
+          <textarea name="notes" class="form-control" placeholder="Optional notes"></textarea>
+        </div>
+        <div class="modal-footer" style="border:none;padding:0;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('uploadDocModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Upload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

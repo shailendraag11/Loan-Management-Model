@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Loan Master{% endblock %}
+{% block page_title %}Loan Master{% endblock %}
+
+{% block topbar_actions %}
+<a href="/exports/excel/loans" class="btn btn-outline btn-sm" title="Export to Excel">📊 Excel</a>
+<a href="/exports/pdf/loans" class="btn btn-outline btn-sm" title="Export to PDF">📄 PDF</a>
+<a href="/loans/new" class="btn btn-gold btn-sm">+ New Loan</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>Loan Master</h1>
+    <p>{{ total }} loan(s) found</p>
+  </div>
+</div>
+
+<form method="get" class="filter-bar" id="filterForm">
+  <div class="filter-group">
+    <label class="filter-label">Search</label>
+    <input type="text" name="search" class="filter-input" placeholder="Ref, name, purpose..." value="{{ search }}">
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">Status</label>
+    <select name="status" class="filter-input filter-auto-submit">
+      <option value="">All</option>
+      {% for s in loan_statuses %}
+      <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s.replace('_',' ').title() }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">City</label>
+    <select name="city" class="filter-input filter-auto-submit">
+      <option value="">All Cities</option>
+      {% for c in cities %}
+      <option value="{{ c }}" {% if city == c %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">Interest Method</label>
+    <select name="method" class="filter-input filter-auto-submit">
+      <option value="">All</option>
+      {% for m in interest_methods %}
+      <option value="{{ m }}" {% if method == m %}selected{% endif %}>{{ m.replace('_',' ').title() }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">Date From</label>
+    <input type="date" name="date_from" class="filter-input" value="{{ date_from }}">
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">Date To</label>
+    <input type="date" name="date_to" class="filter-input" value="{{ date_to }}">
+  </div>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+  <a href="/loans/" class="btn btn-outline btn-sm">Clear</a>
+</form>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th class="sortable" onclick="sortTable('loan_ref','{{ sort_by }}','{{ sort_dir }}')">
+            Loan Ref {% if sort_by=='loan_ref' %}{{ '↑' if sort_dir=='asc' else '↓' }}{% endif %}
+          </th>
+          <th class="sortable" onclick="sortTable('borrower_name','{{ sort_by }}','{{ sort_dir }}')">
+            Borrower {% if sort_by=='borrower_name' %}{{ '↑' if sort_dir=='asc' else '↓' }}{% endif %}
+          </th>
+          <th>City</th>
+          <th>Phone</th>
+          <th class="sortable" onclick="sortTable('principal','{{ sort_by }}','{{ sort_dir }}')">
+            Principal {% if sort_by=='principal' %}{{ '↑' if sort_dir=='asc' else '↓' }}{% endif %}
+          </th>
+          <th>Rate</th>
+          <th>Method</th>
+          <th class="sortable" onclick="sortTable('loan_date','{{ sort_by }}','{{ sort_dir }}')">
+            Loan Date {% if sort_by=='loan_date' %}{{ '↑' if sort_dir=='asc' else '↓' }}{% endif %}
+          </th>
+          <th>Months</th>
+          <th>Prin. Repaid</th>
+          <th>Int. Repaid</th>
+          <th>Out. Principal</th>
+          <th>Out. Interest</th>
+          <th>Total Balance</th>
+          <th>Purpose</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in loans_data %}
+        {% set loan = item.loan %}
+        {% set s = item.summary %}
+        <tr>
+          <td>{{ item.sn }}</td>
+          <td><a href="/loans/{{ loan.id }}" class="font-mono">{{ loan.loan_ref }}</a></td>
+          <td><a href="/borrowers/{{ loan.borrower_id }}" style="font-weight:600;">{{ loan.borrower.name }}</a></td>
+          <td>{{ loan.borrower.city or '—' }}</td>
+          <td>{{ loan.borrower.phone or '—' }}</td>
+          <td class="num">₹{{ "{:,.2f}".format(loan.principal) }}</td>
+          <td>{{ loan.interest_rate }}%</td>
+          <td>
+            {% if loan.interest_method.value == 'simple' %}
+            <span class="badge badge-simple">SI</span>
+            {% else %}
+            <span class="badge badge-compound">CI</span>
+            {% endif %}
+          </td>
+          <td>{{ loan.loan_date.isoformat() }}</td>
+          <td class="text-center">{{ s.months_elapsed }}</td>
+          <td class="num">₹{{ "{:,.2f}".format(s.principal_repaid) }}</td>
+          <td class="num">₹{{ "{:,.2f}".format(s.interest_repaid) }}</td>
+          <td class="num {% if s.outstanding_principal <= 0 %}amount-positive{% else %}amount-warning{% endif %}">
+            ₹{{ "{:,.2f}".format(s.outstanding_principal) }}
+          </td>
+          <td class="num {% if s.outstanding_interest <= 0 %}amount-positive{% else %}amount-warning{% endif %}">
+            ₹{{ "{:,.2f}".format(s.outstanding_interest) }}
+          </td>
+          <td class="num {% if s.total_balance <= 0 %}amount-positive{% else %}font-bold{% endif %}">
+            ₹{{ "{:,.2f}".format(s.total_balance) }}
+          </td>
+          <td>{{ loan.loan_purpose or '—' }}</td>
+          <td>
+            {% if loan.status.value == 'active' %}<span class="badge badge-active">Active</span>
+            {% elif loan.status.value == 'suggested_closure' %}<span class="badge badge-suggested">Suggest Close</span>
+            {% else %}<span class="badge badge-closed">Closed</span>{% endif %}
+          </td>
+          <td>
+            <div class="d-flex gap-2">
+              <a href="/loans/{{ loan.id }}" class="btn btn-outline btn-xs">View</a>
+              <a href="/exports/pdf/loan/{{ loan.id }}" class="btn btn-outline btn-xs" title="PDF">📄</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="18" class="text-center text-muted" style="padding:30px;">
+          No loans found. <a href="/loans/new">Create one</a>.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if total > per_page %}
+  <div class="pagination">
+    {% if page > 1 %}
+    <a href="?page={{ page-1 }}&search={{ search }}&status={{ status }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" class="page-btn">← Prev</a>
+    {% endif %}
+    {% for p in range(1, (total // per_page) + 2) %}
+    {% if p <= (total // per_page) + 1 %}
+    <a href="?page={{ p }}&search={{ search }}&status={{ status }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}"
+       class="page-btn {% if p == page %}active{% endif %}">{{ p }}</a>
+    {% endif %}
+    {% endfor %}
+    {% if page * per_page < total %}
+    <a href="?page={{ page+1 }}&search={{ search }}&status={{ status }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}" class="page-btn">Next →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function sortTable(col, currentSort, currentDir) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('sort_by', col);
+  url.searchParams.set('sort_dir', (col === currentSort && currentDir === 'asc') ? 'desc' : 'asc');
+  window.location.href = url.toString();
+}
+</script>
+{% endblock %}

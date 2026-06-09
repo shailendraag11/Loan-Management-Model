@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ action }} Borrower{% endblock %}
+{% block page_title %}{{ action }} Borrower{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>{{ action }} Borrower</h1>
+  </div>
+  <div class="page-header-right">
+    <a href="/borrowers/" class="btn btn-outline">← Back</a>
+  </div>
+</div>
+
+<div class="card" style="max-width:700px;">
+  <div class="card-body">
+    <form method="post" action="{% if borrower %}/borrowers/{{ borrower.id }}/edit{% else %}/borrowers/new{% endif %}">
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input type="text" name="name" class="form-control" required
+            value="{{ borrower.name if borrower else '' }}" placeholder="Borrower's full name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">City</label>
+          <input type="text" name="city" class="form-control"
+            value="{{ borrower.city if borrower else '' }}" placeholder="City">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phone Number</label>
+        <input type="text" name="phone" class="form-control"
+          value="{{ borrower.phone if borrower else '' }}" placeholder="+91 XXXXX XXXXX">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Address</label>
+        <textarea name="address" class="form-control" placeholder="Full address">{{ borrower.address if borrower else '' }}</textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <textarea name="notes" class="form-control" placeholder="Any additional notes">{{ borrower.notes if borrower else '' }}</textarea>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">{{ action }} Borrower</button>
+        <a href="/borrowers/{% if borrower %}{{ borrower.id }}{% endif %}" class="btn btn-outline">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

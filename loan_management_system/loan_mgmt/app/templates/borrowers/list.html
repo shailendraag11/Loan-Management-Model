@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Borrowers{% endblock %}
+{% block page_title %}Borrowers{% endblock %}
+
+{% block topbar_actions %}
+<a href="/borrowers/new" class="btn btn-gold btn-sm">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  New Borrower
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>Borrowers</h1>
+    <p>All registered borrowers</p>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  <div class="filter-group" style="flex:1;min-width:200px;">
+    <label class="filter-label">Search</label>
+    <input type="text" name="search" class="filter-input" placeholder="Name, city, phone..." value="{{ search }}">
+  </div>
+  <button type="submit" class="btn btn-primary btn-sm">Search</button>
+  {% if search %}
+  <a href="/borrowers/" class="btn btn-outline btn-sm">Clear</a>
+  {% endif %}
+</form>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Name</th>
+          <th>City</th>
+          <th>Phone</th>
+          <th>Active Loans</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i, b in borrowers | enumerate %}
+        <tr>
+          <td>{{ i + 1 }}</td>
+          <td><a href="/borrowers/{{ b.id }}" style="font-weight:600;color:var(--navy);">{{ b.name }}</a></td>
+          <td>{{ b.city or '—' }}</td>
+          <td>{{ b.phone or '—' }}</td>
+          <td>
+            {% set active = b.loans | selectattr('is_deleted', 'equalto', false) | list | length %}
+            <span class="badge badge-active">{{ active }}</span>
+          </td>
+          <td>
+            <div class="d-flex gap-2">
+              <a href="/borrowers/{{ b.id }}" class="btn btn-outline btn-xs">View</a>
+              <a href="/borrowers/{{ b.id }}/edit" class="btn btn-outline btn-xs">Edit</a>
+              <a href="/loans/new?borrower_id={{ b.id }}" class="btn btn-gold btn-xs">+ Loan</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-muted" style="padding:30px;">
+          {% if search %}No borrowers found for "{{ search }}"{% else %}No borrowers yet. <a href="/borrowers/new">Add one</a>.{% endif %}
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

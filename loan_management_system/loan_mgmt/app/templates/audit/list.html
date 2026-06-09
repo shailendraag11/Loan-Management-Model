@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Audit Trail{% endblock %}
+{% block page_title %}Audit Trail{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <h1>Audit Trail</h1>
+    <p>Complete system activity log</p>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  <div class="filter-group" style="flex:1;">
+    <label class="filter-label">Search</label>
+    <input type="text" name="search" class="filter-input" placeholder="Search description..." value="{{ search }}">
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">Entity</label>
+    <select name="entity_type" class="filter-input filter-auto-submit">
+      <option value="">All Entities</option>
+      {% for et in entity_types %}
+      <option value="{{ et.value if et is not string else et }}"
+        {% if entity_type == (et.value if et is not string else et) %}selected{% endif %}>
+        {{ et.value if et is not string else et }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label class="filter-label">Action</label>
+    <select name="action" class="filter-input filter-auto-submit">
+      <option value="">All Actions</option>
+      {% for a in actions %}
+      <option value="{{ a.value if a is not string else a }}"
+        {% if action == (a.value if a is not string else a) %}selected{% endif %}>
+        {{ (a.value if a is not string else a).title() }}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+  <a href="/audit/" class="btn btn-outline btn-sm">Clear</a>
+</form>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Timestamp</th>
+          <th>User</th>
+          <th>Action</th>
+          <th>Entity</th>
+          <th>Entity ID</th>
+          <th>Description</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i, log in logs | enumerate %}
+        <tr>
+          <td>{{ (page-1)*per_page + i + 1 }}</td>
+          <td class="text-small nowrap">{{ log.created_at.strftime('%d %b %Y %H:%M') }}</td>
+          <td>
+            {% if log.user %}
+            <span style="font-weight:600;">{{ log.user.username }}</span>
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% set av = log.action.value if log.action is not string else log.action %}
+            {% if av == 'create' %}<span class="badge badge-active">Create</span>
+            {% elif av == 'update' %}<span class="badge badge-principal">Update</span>
+            {% elif av == 'delete' %}<span class="badge badge-deleted">Delete</span>
+            {% elif av == 'restore' %}<span class="badge badge-suggested">Restore</span>
+            {% elif av == 'login' %}<span class="badge badge-simple">Login</span>
+            {% elif av == 'logout' %}<span class="badge badge-simple">Logout</span>
+            {% elif av == 'export' %}<span class="badge badge-compound">Export</span>
+            {% else %}<span class="badge badge-closed">{{ av }}</span>
+            {% endif %}
+          </td>
+          <td><span class="font-mono text-small">{{ log.entity_type }}</span></td>
+          <td class="text-center text-small">{{ log.entity_id or '—' }}</td>
+          <td class="text-small" style="max-width:300px;">{{ log.description or '—' }}</td>
+          <td class="text-small text-muted">{{ log.ip_address or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-muted" style="padding:30px;">No audit records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if total > per_page %}
+  <div class="pagination">
+    {% if page > 1 %}
+    <a href="?page={{ page-1 }}&entity_type={{ entity_type }}&action={{ action }}&search={{ search }}" class="page-btn">← Prev</a>
+    {% endif %}
+    <span class="text-muted text-small">{{ total }} records</span>
+    {% if page * per_page < total %}
+    <a href="?page={{ page+1 }}&entity_type={{ entity_type }}&action={{ action }}&search={{ search }}" class="page-btn">Next →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
